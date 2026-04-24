@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>SRM Full Stack Challenge</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: 'Segoe UI', sans-serif; background: #0f172a; color: #e2e8f0; min-height: 100vh; padding: 40px 20px; }
+    h1 { text-align: center; font-size: 2rem; color: #38bdf8; margin-bottom: 8px; }
+    p.subtitle { text-align: center; color: #94a3b8; margin-bottom: 30px; }
+    .card { background: #1e293b; border-radius: 12px; padding: 24px; max-width: 860px; margin: 0 auto 24px; }
+    textarea { width: 100%; height: 120px; background: #0f172a; color: #e2e8f0; border: 1px solid #334155; border-radius: 8px; padding: 12px; font-size: 14px; resize: vertical; }
+    button { margin-top: 12px; padding: 12px 32px; background: #38bdf8; color: #0f172a; border: none; border-radius: 8px; font-size: 16px; font-weight: 700; cursor: pointer; transition: background 0.2s; }
+    button:hover { background: #0ea5e9; }
+    button:disabled { background: #475569; cursor: not-allowed; }
+    .error { background: #7f1d1d; border: 1px solid #ef4444; border-radius: 8px; padding: 12px; color: #fca5a5; margin-top: 12px; }
+    .section-title { font-size: 1rem; font-weight: 700; color: #38bdf8; margin-bottom: 12px; text-transform: uppercase; letter-spacing: 0.05em; }
+    .info-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .info-item { background: #0f172a; border-radius: 8px; padding: 12px; }
+    .info-label { font-size: 11px; color: #64748b; text-transform: uppercase; letter-spacing: 0.05em; }
+    .info-value { font-size: 15px; color: #f1f5f9; font-weight: 600; margin-top: 2px; }
+    .hierarchy-card { background: #0f172a; border-radius: 8px; padding: 16px; margin-bottom: 12px; border-left: 4px solid #38bdf8; }
+    .hierarchy-card.cycle { border-left-color: #f59e0b; }
+    .badge { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; margin-left: 8px; }
+    .badge.cycle { background: #78350f; color: #fcd34d; }
+    .badge.tree { background: #064e3b; color: #6ee7b7; }
+    .tree-pre { font-family: monospace; font-size: 13px; color: #94a3b8; margin-top: 8px; white-space: pre; overflow-x: auto; }
+    .tag-list { display: flex; flex-wrap: wrap; gap: 8px; }
+    .tag { background: #1e3a5f; color: #93c5fd; border-radius: 6px; padding: 4px 12px; font-size: 13px; }
+    .tag.invalid { background: #3b1f1f; color: #fca5a5; }
+    .tag.dup { background: #3b2f0f; color: #fcd34d; }
+    .summary-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; text-align: center; }
+    .summary-stat { background: #0f172a; border-radius: 8px; padding: 16px; }
+    .summary-num { font-size: 2rem; font-weight: 800; color: #38bdf8; }
+    .summary-label { font-size: 12px; color: #64748b; margin-top: 4px; }
+    #output { display: none; }
+  </style>
+</head>
+<body>
+  <h1>🌳 SRM Tree Challenge</h1>
+  <p class="subtitle">Enter node edges and explore the hierarchy</p>
+
+  <div class="card">
+    <div class="section-title">Input</div>
+    <textarea id="inputData" placeholder='Enter edges separated by commas or newlines&#10;Example: A->B, A->C, B->D, X->Y, Y->Z, Z->X'></textarea>
+    <button id="submitBtn" onclick="submitData()">Analyse →</button>
+    <div id="errorBox" class="error" style="display:none"></div>
+  </div>
+
+  <div id="output">
+    <!-- User Info -->
+    <div class="card">
+      <div class="section-title">Identity</div>
+      <div class="info-grid">
+        <div class="info-item"><div class="info-label">User ID</div><div class="info-value" id="r-user_id"></div></div>
+        <div class="info-item"><div class="info-label">Email</div><div class="info-value" id="r-email"></div></div>
+        <div class="info-item"><div class="info-label">Roll Number</div><div class="info-value" id="r-roll"></div></div>
+      </div>
+    </div>
+
+    <!-- Summary -->
+    <div class="card">
+      <div class="section-title">Summary</div>
+      <div class="summary-grid">
+        <div class="summary-stat"><div class="summary-num" id="r-total_trees">0</div><div class="summary-label">Valid Trees</div></div>
+        <div class="summary-stat"><div class="summary-num" id="r-total_cycles">0</div><div class="summary-label">Cycles Detected</div></div>
+        <div class="summary-stat"><div class="summary-num" id="r-largest_root">–</div><div class="summary-label">Deepest Tree Root</div></div>
+      </div>
+    </div>
+
+    <!-- Hierarchies -->
+    <div class="card">
+      <div class="section-title">Hierarchies</div>
+      <div id="r-hierarchies"></div>
+    </div>
+
+    <!-- Invalid & Duplicates -->
+    <div class="card">
+      <div class="section-title">Invalid Entries</div>
+      <div id="r-invalid" class="tag-list"></div>
+    </div>
+    <div class="card">
+      <div class="section-title">Duplicate Edges</div>
+      <div id="r-duplicates" class="tag-list"></div>
+    </div>
+  </div>
+
+  <script>
+    function renderTree(obj, prefix = '', isLast = true) {
+      const keys = Object.keys(obj);
+      if (keys.length === 0) return '';
+      let result = '';
+      keys.forEach((key, i) => {
+        const last = i === keys.length - 1;
+        result += prefix + (last ? '└── ' : '├── ') + key + '\n';
+        result += renderTree(obj[key], prefix + (last ? '    ' : '│   '), last);
+      });
+      return result;
+    }
+
+    async function submitData() {
+      const raw = document.getElementById('inputData').value.trim();
+      if (!raw) return;
+
+      const btn = document.getElementById('submitBtn');
+      btn.disabled = true; btn.textContent = 'Processing…';
+      document.getElementById('errorBox').style.display = 'none';
+      document.getElementById('output').style.display = 'none';
+
+      const data = raw.split(/[\n,]+/).map(s => s.trim()).filter(Boolean);
+
+      try {
+        const res = await fetch('/bfhl', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ data })
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const json = await res.json();
+        renderResult(json);
+      } catch (e) {
+        document.getElementById('errorBox').textContent = '❌ API Error: ' + e.message;
+        document.getElementById('errorBox').style.display = 'block';
+      } finally {
+        btn.disabled = false; btn.textContent = 'Analyse →';
+      }
+    }
+
+    function renderResult(json) {
+      document.getElementById('r-user_id').textContent = json.user_id;
+      document.getElementById('r-email').textContent = json.email_id;
+      document.getElementById('r-roll').textContent = json.college_roll_number;
+      document.getElementById('r-total_trees').textContent = json.summary.total_trees;
+      document.getElementById('r-total_cycles').textContent = json.summary.total_cycles;
+      document.getElementById('r-largest_root').textContent = json.summary.largest_tree_root || '–';
+
+      const hDiv = document.getElementById('r-hierarchies');
+      hDiv.innerHTML = '';
+      json.hierarchies.forEach(h => {
+        const div = document.createElement('div');
+        div.className = 'hierarchy-card' + (h.has_cycle ? ' cycle' : '');
+        const badge = h.has_cycle
+          ? '<span class="badge cycle">⚠ Cycle</span>'
+          : `<span class="badge tree">Depth: ${h.depth}</span>`;
+        let treeStr = '';
+        if (!h.has_cycle) {
+          treeStr = h.root + '\n' + renderTree(h.tree[h.root] || {});
+        }
+        div.innerHTML = `<strong>Root: ${h.root}</strong>${badge}` +
+          (treeStr ? `<div class="tree-pre">${treeStr}</div>` : '<div style="color:#64748b;margin-top:8px;font-size:13px">Cyclic group — no tree representation</div>');
+        hDiv.appendChild(div);
+      });
+
+      const inv = document.getElementById('r-invalid');
+      inv.innerHTML = json.invalid_entries.length
+        ? json.invalid_entries.map(e => `<span class="tag invalid">${e}</span>`).join('')
+        : '<span style="color:#64748b">None</span>';
+
+      const dup = document.getElementById('r-duplicates');
+      dup.innerHTML = json.duplicate_edges.length
+        ? json.duplicate_edges.map(e => `<span class="tag dup">${e}</span>`).join('')
+        : '<span style="color:#64748b">None</span>';
+
+      document.getElementById('output').style.display = 'block';
+    }
+  </script>
+</body>
+</html>
